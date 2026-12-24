@@ -1,6 +1,6 @@
-
 #include <lpc214x.h>
-   #include <string.h>
+#include <string.h>
+#include "../drivers/uart.h"
 
    #define LCD_DATA_MASK 0x003F0000 // P1.18 - P1.21
    #define RS (1 << 16)
