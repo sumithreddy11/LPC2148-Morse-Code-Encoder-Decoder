@@ -1,7 +1,7 @@
 
 #include <lpc214x.h>
 #include <string.h>
-
+#include "../drivers/uart.h"
 // Delay function (~1ms delay)
 void delay_ms(unsigned int ms) {
    unsigned int i, j;
@@ -230,7 +230,8 @@ int main() {
 
               lcd_string((char*)morse);
               play_morse(morse);
-              uart1_sendstring(morse); // Send Morse to decoder
+              uart1_sendstring(morse);
+               uart1_putchar('\n'); // Send Morse to decoder
 
             } else if (c == ' ') {
                delay_ms(600);
