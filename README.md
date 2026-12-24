@@ -31,3 +31,9 @@ The system was simulated using Proteus 8 Professional to demonstrate:
 - Timer-based signal generation
 - Successful reconstruction of encoded characters
 
+## Technical Documentation
+
+For detailed LPC2148 pin configuration, UART baud-rate calculations,
+Timer0 configuration and firmware implementation, refer to the
+[Technical Design Documentation](docs/technical-design.md).
+
