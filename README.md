@@ -103,30 +103,6 @@ These screenshots are historical evidence from the original academic simulation.
 
 The host tests cover all 36 alphanumeric mappings, lower-case normalization, spaces, malformed tokens and ring-buffer behavior. Run `sh tests/run.sh` to reproduce them.
 
-## Repository Structure
-
-```text
-firmware/
-├── encoder/main.c
-├── decoder/main.c
-├── uart.c / uart.h
-├── lcd.c / lcd.h
-├── timer.c / timer.h
-├── speaker.c / speaker.h
-├── clock.h
-└── common/
-    ├── morse.c / morse.h
-    └── ring.c / ring.h
-docs/
-├── images/
-└── technical-design.md
-tests/
-├── test_core.c
-├── run.sh
-└── mocks/
-.github/workflows/host-tests.yml
-README.md
-```
 
 ## Build and Simulation Instructions
 
@@ -181,16 +157,6 @@ UART baud-rate calculations and Timer0 calculations are available in the
 - Tone and Morse gaps are nominal; GPIO overhead, interrupts and LCD/UART processing add timing jitter. Hardware measurements remain necessary.
 - Target compilation, new Proteus simulation and physical hardware validation are pending.
 
-## Development Roadmap
-
-- [x] Reusable UART, LCD, speaker and timer drivers
-- [x] Timer-based delays and corrected nominal tone timing
-- [x] Interrupt-driven UART0 reception and ring buffer
-- [x] Explicit word-space protocol and bounded parser
-- [x] Portable unit tests and host build checks
-- [ ] Non-blocking foreground state machine and TX flow control
-- [ ] Reproducible Keil project files and Proteus design
-- [ ] Verify IRQs, UART timing and tone waveforms on target
 
 ## Acknowledgements
 
