@@ -155,7 +155,7 @@ UART baud-rate calculations and Timer0 calculations are available in the
 - The finite RX ring has 127 usable bytes. Long bursts during playback may overflow; the error counter and decoder resynchronization are best-effort without flow control.
 - Encoder input is limited to 63 characters per line; unsupported ASCII characters are rejected. Decoder wraps after 16 characters and clears after 32.
 - Tone and Morse gaps are nominal; GPIO overhead, interrupts and LCD/UART processing add timing jitter. Hardware measurements remain necessary.
-- Target compilation, new Proteus simulation and physical hardware validation are pending.
+
 
 
 ## Acknowledgements
