@@ -57,39 +57,22 @@ Baud Rate Error ≈ 0.16%
 
 The divisor value is loaded into the UART divisor latch.
 
-The peripheral clock configuration must be verified against the actual target clock.
+`clock.h` computes the nearest integer divisor and the UART explicitly sets the fractional divider to its default unity ratio. The PLL and peripheral divider are configured by the target startup; verify that PCLK matches the macro.
+
+UART0 uses a receive FIFO and VIC channel 6 / vector slot 0. The ARMCC IRQ handler drains received bytes into a single-producer/single-consumer ring with 127 usable entries and acknowledges the VIC. The foreground consumes bytes; UART1 TX remains polled. IRQs must be enabled in startup and the handler compiled in ARM mode.
 
 ## 4. Timer0 Configuration
 
-Timer0 is used to generate periodic match events. The firmware polls these events and toggles GPIO P0.25 to produce a square wave.
+Timer0 is a free-running microsecond timebase shared by the LCD and speaker drivers. Unlike the original match-reset implementation, the counter runs continuously and software waits for elapsed time using unsigned subtraction.
 
 | Register | Configured Value |
 |---|---|
-| T0CTCR | 0x00 |
-| T0PR | 0 |
-| T0MR0 | 6000 |
-| T0MCR | 3 |
-| T0TCR | 1 |
+| T0CTCR | 0 (timer mode) |
+| T0PR | PCLK / 1,000,000 - 1 (11 at 12 MHz) |
+| T0MCR | 0 (no match reset) |
+| T0TCR | 2 during reset, then 1 to enable |
 
-### Tone Frequency Calculation
-
-Assuming a 12 MHz peripheral clock:
-
-Timer Tick = 1 / 12000000
-
-Timer Tick ≈ 83.33 ns
-
-Half Period = 6000 × 83.33 ns
-
-Half Period ≈ 0.5 ms
-
-Full Period ≈ 1 ms
-
-Output Frequency ≈ 1000 Hz
-
-This gives an approximate 1 kHz audible tone.
-
-The actual dot and dash durations depend on the firmware loop, peripheral clock and compiler settings. Hardware timing measurements are required to verify their accuracy.
+At a 12 MHz PCLK the counter increments every 12 peripheral clock cycles, i.e. once per microsecond. The speaker schedules 500 µs high and 500 µs low phases, giving a nominal 1 kHz tone. Each dot is 100 ms and each dash 300 ms. Symbol, letter and word gaps target 100, 300 and 700 ms respectively. LCD updates, UART transmission and IRQ latency introduce timing overhead/jitter; measure on hardware before treating these as verified values.
 
 ## 5. LCD Interfacing
 
@@ -102,7 +85,7 @@ Each 8-bit command or character is transmitted as two 4-bit groups:
 3. Lower nibble
 4. Enable pulse
 
-This reduces the number of GPIO pins required.
+This reduces the number of GPIO pins required. The LCD initialization starts with single-nibble reset strobes before entering 4-bit mode. Its delays use Timer0, and the target startup must leave these pins configured as GPIO. R/W must be grounded.
 
 ## 6. Morse Code Algorithm
 
@@ -113,7 +96,7 @@ This reduces the number of GPIO pins required.
 3. Validate the character.
 4. Retrieve its Morse representation from a lookup table.
 5. Generate the corresponding audible sequence.
-6. Transmit a newline-terminated Morse token.
+6. Transmit a newline-terminated Morse token. Spaces are encoded as a dedicated slash token (/).
 
 ### Decoding
 
@@ -121,21 +104,18 @@ This reduces the number of GPIO pins required.
 2. Store symbols in a character buffer.
 3. Detect the token delimiter.
 4. Compare the sequence against the lookup table.
-5. Display the decoded ASCII character.
+5. Display the decoded ASCII character. Empty delimiters are ignored; malformed tokens produce a question mark. The display wraps at 16 characters and clears after 32.
 
 ## 7. Known Limitations
 
-- Blocking UART communication.
-- Software-delay timing depends on compiler optimization.
-- Word spaces are not transmitted by the current encoder.
-- LCD wrapping is not explicitly handled.
-- Firmware timing requires physical hardware verification.
+- Foreground operations still block; UART RX buffering is finite and there is no flow control.
+- UART receive errors are counted. Overflow resynchronization is best-effort, not end-to-end error recovery.
+- Host tests exercise shared portable code and verify host-level linkage against mock registers, not ARM execution.
+- Target timing, actual IRQ dispatch and pin multiplexing need validation on LPC2148 or Proteus.
 
 ## 8. Future Engineering Improvements
 
-- Interrupt-driven UART communication.
-- Circular buffers for asynchronous data reception.
-- Non-blocking timer-based state machines.
-- Explicit word-spacing support.
-- Hardware validation using a logic analyzer.
-- Modular peripheral drivers and automated unit testing.
+- Non-blocking speaker and foreground state machines.
+- Interrupt-driven TX and flow control.
+- Build and retain real Keil project files and simulation assets.
+- Measure UART waveforms, tone frequency, dot/dash/gap timing and IRQ behavior.
