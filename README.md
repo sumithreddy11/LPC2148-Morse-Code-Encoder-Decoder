@@ -15,19 +15,67 @@ The firmware operates through direct peripheral register manipulation without an
 
 ## System Architecture
 
+The system uses two independent LPC2148 microcontrollers. The encoder converts incoming ASCII text to Morse symbols and produces visual and audible feedback. The decoder receives framed Morse tokens over UART, reconstructs ASCII, and displays the result.
+
 ```mermaid
-flowchart TD
-    A[Virtual Terminal] -->|UART0 RX IRQ| R[RX Ring Buffer]
-    R --> B[LPC2148 Encoder]
-    B --> C[Morse Lookup Table]
-    C --> D[16x2 Encoder LCD]
-    C --> E[Timer0 Microsecond Counter]
-    E --> F[GPIO Speaker Output]
-    C -->|UART1 TX| G[LPC2148 Decoder UART0 RX]
-    G --> R2[RX Ring Buffer]
-    R2 --> H[Morse Decoding]
-    H --> I[16x2 Decoder LCD]
+flowchart TB
+    VT["Virtual terminal<br/>ASCII input"]
+
+    subgraph ENC["LPC2148 #1 · Encoder"]
+        direction TB
+        ERX["UART0 RX interrupt"]
+        ERING["RX ring buffer<br/>127-byte capacity"]
+        EAPP["Encoder application<br/>Validate and encode ASCII"]
+        ETX["UART1 TX driver"]
+        ELCD["4-bit LCD driver"]
+        ETONE["Speaker driver"]
+        ETIMER["Timer0 timebase<br/>1 µs nominal tick"]
+
+        ERX --> ERING --> EAPP
+        EAPP --> ETX
+        EAPP --> ELCD
+        EAPP --> ETONE
+        ETIMER -. timing .-> ELCD
+        ETIMER -. timing .-> ETONE
+    end
+
+    subgraph DEC["LPC2148 #2 · Decoder"]
+        direction TB
+        DRX["UART0 RX interrupt"]
+        DRING["RX ring buffer<br/>127-byte capacity"]
+        DAPP["Morse token parser<br/>Decode to ASCII"]
+        DLCD["4-bit LCD driver"]
+        DTIMER["Timer0 timebase"]
+
+        DRX --> DRING --> DAPP --> DLCD
+        DTIMER -. timing .-> DLCD
+    end
+
+    LCD1["Encoder LCD<br/>Character and Morse code"]
+    SPK["Speaker<br/>Dot / dash tones"]
+    LCD2["Decoder LCD<br/>Decoded ASCII text"]
+
+    VT -->|"UART0 · P0.1 RX"| ERX
+    ETX ==>|"UART link · P0.8 TX → P0.1 RX<br/>9600 baud, 8N1"| DRX
+    ELCD -->|"GPIO P1.16–P1.21"| LCD1
+    ETONE -->|"GPIO P0.25"| SPK
+    DLCD -->|"GPIO P1.16–P1.21"| LCD2
+
+    classDef input fill:#f1f5f9,stroke:#64748b,color:#0f172a
+    classDef comm fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef logic fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef timing fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class VT input
+    class ERX,ERING,ETX,DRX,DRING comm
+    class EAPP,DAPP logic
+    class ELCD,ETONE,ETIMER,DLCD,DTIMER timing
+    class LCD1,SPK,LCD2 output
 ```
+
+**Data path:** solid arrows represent character or Morse-token flow and GPIO output; the thick arrow is the inter-microcontroller serial connection. Dashed arrows show the Timer0 timing dependencies. UART0 reception uses an interrupt and a ring buffer on each MCU; UART1 transmission remains polled.
+
+Both devices share a common ground. The nominal UART baud rate and timer tick assume the configured peripheral clock matches `PCLK_HZ`; the original circuit is shown below, and the refactored firmware still requires target validation.
 
 ## Key Features
 
