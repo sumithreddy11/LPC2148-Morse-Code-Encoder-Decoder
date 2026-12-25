@@ -17,13 +17,15 @@ The firmware operates through direct peripheral register manipulation without an
 
 ```mermaid
 flowchart TD
-    A[Virtual Terminal] -->|UART0 RX| B[LPC2148 Encoder]
+    A[Virtual Terminal] -->|UART0 RX IRQ| R[RX Ring Buffer]
+    R --> B[LPC2148 Encoder]
     B --> C[Morse Lookup Table]
     C --> D[16x2 Encoder LCD]
-    C --> E[Timer0 Match Events]
+    C --> E[Timer0 Microsecond Counter]
     E --> F[GPIO Speaker Output]
     C -->|UART1 TX| G[LPC2148 Decoder UART0 RX]
-    G --> H[Morse Decoding]
+    G --> R2[RX Ring Buffer]
+    R2 --> H[Morse Decoding]
     H --> I[16x2 Decoder LCD]
 ```
 
@@ -36,7 +38,10 @@ flowchart TD
 - 4-bit LCD interfacing
 - Alphanumeric Morse encoding and decoding
 - Character validation and lookup-table processing
-- Proteus simulation-based validation
+- Interrupt-driven UART0 reception with a 127-byte usable ring buffer
+- Shared hardware-independent Morse codec and protocol parser
+- Hardware timer-based delays and nominal 1:3:7 Morse timing
+- Host unit tests and mock-register compile/link checks
 
 ## Hardware and Development Environment
 
@@ -77,6 +82,8 @@ flowchart TD
 
 ## Simulation Results
 
+These screenshots are historical evidence from the original academic simulation. The refactored firmware has not yet been rebuilt or rerun in Keil/Proteus.
+
 ### Encoder Input
 
 ![Encoder Input](docs/images/input.jpg)
@@ -94,24 +101,31 @@ flowchart TD
 | ARM7 | .- .-. -- --... | ARM7 |
 | HELLO | .... . .-.. .-.. --- | HELLO |
 
-These are example test cases. They are not an automated test report.
+The host tests cover all 36 alphanumeric mappings, lower-case normalization, spaces, malformed tokens and ring-buffer behavior. Run `sh tests/run.sh` to reproduce them.
 
 ## Repository Structure
 
 ```text
-LPC2148-Morse-Code-Encoder-Decoder/
-├── firmware/
-│   ├── encoder/
-│   │   └── main.c
-│   └── decoder/
-│       └── main.c
-├── docs/
-│   ├── images/
-│   │   ├── circuit.jpg
-│   │   ├── input.jpg
-│   │   └── decoded-output.jpg
-│   └── technical-design.md
-└── README.md
+firmware/
+├── encoder/main.c
+├── decoder/main.c
+├── uart.c / uart.h
+├── lcd.c / lcd.h
+├── timer.c / timer.h
+├── speaker.c / speaker.h
+├── clock.h
+└── common/
+    ├── morse.c / morse.h
+    └── ring.c / ring.h
+docs/
+├── images/
+└── technical-design.md
+tests/
+├── test_core.c
+├── run.sh
+└── mocks/
+.github/workflows/host-tests.yml
+README.md
 ```
 
 ## Build and Simulation Instructions
@@ -125,11 +139,11 @@ LPC2148-Morse-Code-Encoder-Decoder/
 ### Building the Firmware
 
 1. Create two separate Keil projects targeting LPC2148.
-2. Add the encoder source to the first project.
-3. Add the decoder source to the second project.
-4. Configure the required startup files and peripheral clocks.
-5. Enable HEX file generation.
-6. Build both projects independently.
+2. For both targets, add `firmware/uart.c`, `lcd.c`, `timer.c`, `common/morse.c` and `common/ring.c`.
+3. Add `encoder/main.c` and `speaker.c` only to the encoder target; add `decoder/main.c` only to the decoder target.
+4. Use the legacy Keil ARMCC compiler with the LPC2148 device header and startup file. Compile the IRQ handler in ARM mode, enable IRQs and use the startup IRQ vector that dispatches through the VIC. VIC slot 0 must be available.
+5. Set the peripheral clock to match `PCLK_HZ` in `firmware/clock.h` (default 12 MHz). The clock macro does not configure the PLL or peripheral divider. Configure the LCD pins as GPIO rather than trace functions, with LCD R/W grounded.
+6. Enable HEX file generation and build each target separately. Do not include host mock registers in either target.
 
 ### Running the Simulation
 
@@ -141,7 +155,17 @@ LPC2148-Morse-Code-Encoder-Decoder/
 6. Run the simulation and enter alphanumeric text.
 7. Observe the LCD output and signal generation.
 
-The original Keil and Proteus project files are not currently included. Clock assumptions must be verified when rebuilding.
+The original Keil and Proteus project files are not currently included. Clock assumptions, IRQ startup and the actual wiring must be verified when rebuilding. The UART framing is 8N1; each LF-terminated token represents one letter/digit or `/` for a space. Pace input to avoid overflowing the receive buffer.
+
+## Host tests
+
+Run on a system with a C compiler and POSIX shell:
+
+```sh
+sh tests/run.sh
+```
+
+The script tests Morse round trips, delimiter handling, invalid tokens and ring-buffer full/empty/wraparound behavior, then syntax-checks and links each app against mock register symbols. The GitHub workflow runs the same script. Mock builds are not ARM executables or hardware simulations.
 
 ## Technical Documentation
 
@@ -151,22 +175,24 @@ UART baud-rate calculations and Timer0 calculations are available in the
 
 ## Known Limitations
 
-- Blocking UART communication.
-- Software delays depend on compiler optimization.
-- Word spaces are not transmitted to the decoder.
-- Dot and dash durations require timing calibration.
-- Physical hardware validation is pending.
+- UART0 RX is interrupt-driven, but foreground reads, UART1 TX and tone/LCD operations remain blocking.
+- The finite RX ring has 127 usable bytes. Long bursts during playback may overflow; the error counter and decoder resynchronization are best-effort without flow control.
+- Encoder input is limited to 63 characters per line; unsupported ASCII characters are rejected. Decoder wraps after 16 characters and clears after 32.
+- Tone and Morse gaps are nominal; GPIO overhead, interrupts and LCD/UART processing add timing jitter. Hardware measurements remain necessary.
+- Target compilation, new Proteus simulation and physical hardware validation are pending.
 
 ## Development Roadmap
 
-- [ ] Modular UART, GPIO, LCD and Timer drivers
-- [ ] Accurate hardware timer-based delays
-- [ ] Interrupt-driven UART communication
-- [ ] Circular buffer implementation
-- [ ] Improved Morse word-spacing support
-- [ ] Automated unit testing
-- [ ] Reproducible build configuration
+- [x] Reusable UART, LCD, speaker and timer drivers
+- [x] Timer-based delays and corrected nominal tone timing
+- [x] Interrupt-driven UART0 reception and ring buffer
+- [x] Explicit word-space protocol and bounded parser
+- [x] Portable unit tests and host build checks
+- [ ] Non-blocking foreground state machine and TX flow control
+- [ ] Reproducible Keil project files and Proteus design
+- [ ] Verify IRQs, UART timing and tone waveforms on target
 
 ## Acknowledgements
 
 Developed as a collaborative academic project at Amrita Vishwa Vidyapeetham as part of the Microcontroller and Interfacing Laboratory.
+
